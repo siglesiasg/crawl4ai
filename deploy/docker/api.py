@@ -26,7 +26,11 @@ from crawl4ai import (
     LLMConfig,
     CrawlResult,
 )
-from crawl4ai.async_configs import Provenance, UntrustedConfigError
+from crawl4ai.async_configs import (
+    Provenance,
+    UntrustedConfigError,
+    UNTRUSTED_FIELD_ALLOWLIST,
+)
 from crawl4ai.async_crawler_strategy import request_hooks
 from hook_registry import build_declarative_hooks, HookValidationError
 from llm_broker import LLMProviderNotAllowed
@@ -660,6 +664,32 @@ async def stream_results(crawler: AsyncWebCrawler, results_gen: AsyncGenerator) 
             await _dispose_crawler(crawler)
 
 
+def _load_browser_config(browser_config: Optional[dict], config: dict) -> BrowserConfig:
+    """Deserialize a request's browser_config under the untrusted gate, on top of
+    config.yml's crawler.browser: a field the request does not send comes from the
+    server. With no browser_config the result equals the config of the pool's
+    permanent browser, so the crawl shares it instead of starting another one."""
+    body = browser_config or {}
+    requested = BrowserConfig.load(body, provenance=Provenance.UNTRUSTED)
+    if requested.browser_type != "chromium":
+        return requested  # the server's flags and user agent are Chromium's
+
+    # {"type": "BrowserConfig", "params": {...}}, {"type": "dict", "value": {...}} or bare fields
+    sent = body.get("params", body.get("value", {})) if "type" in body else body
+    params = dict(config["crawler"]["browser"].get("kwargs", {}))
+    if {"viewport_width", "viewport_height"} & sent.keys():
+        params.pop("viewport", None)  # it would override the request's size
+    # Read from the gated object, so the values are filtered and clamped.
+    params.update(
+        (key, getattr(requested, key))
+        for key in sent
+        if key in UNTRUSTED_FIELD_ALLOWLIST["BrowserConfig"]
+    )
+    return BrowserConfig(
+        extra_args=config["crawler"]["browser"].get("extra_args", []), **params
+    )
+
+
 def _load_crawler_configs(
     crawler_configs: List[dict],
     base_config: Optional[dict] = None,
@@ -787,7 +817,7 @@ async def handle_crawl_request(
 
     try:
         urls, refused = _normalize_and_validate_seeds(urls)
-        browser_config = BrowserConfig.load(browser_config, provenance=Provenance.UNTRUSTED)
+        browser_config = _load_browser_config(browser_config, config)
         crawler_config = CrawlerRunConfig.load(crawler_config, provenance=Provenance.UNTRUSTED)
         from egress_broker import enforce_egress
         enforce_egress(browser_config)
@@ -1025,11 +1055,7 @@ async def handle_stream_crawl_request(
         # mirroring handle_crawl_request. The streaming path previously skipped
         # this, leaving /crawl/stream (and /crawl with stream=true) unguarded.
         urls, refused = _normalize_and_validate_seeds(urls)
-        browser_config = BrowserConfig.load(
-            browser_config, provenance=Provenance.UNTRUSTED
-        )
-        # browser_config.verbose = True # Set to False or remove for production stress testing
-        browser_config.verbose = False
+        browser_config = _load_browser_config(browser_config, config)
         from egress_broker import enforce_egress
 
         enforce_egress(browser_config)
