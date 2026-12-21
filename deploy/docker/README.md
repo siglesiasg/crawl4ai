@@ -712,6 +712,8 @@ async def test_stream_crawl(token: str = None): # Made token optional
 
 #### Per-URL Configs (`crawler_configs`)
 
+`/crawl` and `/crawl/stream` run on the browser of `crawler.browser` in `config.yml`, like `/md`. The fields of `browser_config` override it one by one. A request without `browser_config` shares the server's permanent browser; each different `browser_config` starts another Chromium.
+
 To crawl different URLs with different settings in one request, send `crawler_configs`: a list of `CrawlerRunConfig` payloads, each with a `url_matcher`. Every URL uses the first entry whose `url_matcher` matches it, and an entry without a `url_matcher` matches every URL.
 
 ```python
