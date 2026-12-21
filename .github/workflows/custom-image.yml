@@ -1,9 +1,11 @@
 name: 'custom image: 0.9.6 + wait_for_challenge'
 
 # Official 0.9.6 image plus the wait_for_challenge fix (upstream PR #2752 on
-# develop): /md waits on the page for a Cloudflare JS challenge to clear instead
-# of returning it as blocked. Only the patched files are replaced
-# (custom/Dockerfile). Drop this branch once a release carries the fix.
+# develop): /md, /crawl and /crawl/stream wait on the page for a Cloudflare JS
+# challenge to clear instead of returning it as blocked. Also, not in that PR:
+# /crawl and /crawl/stream run on config.yml's browser, without which those
+# challenges don't clear there. Only the patched files are replaced
+# (custom/Dockerfile). Drop this branch once a release carries both.
 
 on:
   push:
@@ -20,7 +22,7 @@ concurrency:
 
 env:
   BASE_IMAGE: docker.io/unclecode/crawl4ai:0.9.6@sha256:4603d7c4d69769673dfa1214fa9abbcac2a874d4d9af07d784782af528b65c68
-  IMAGE: ghcr.io/siglesiasg/crawl4ai:0.9.6-challenge1
+  IMAGE: ghcr.io/siglesiasg/crawl4ai:0.9.6-challenge2
 
 jobs:
   build:
@@ -41,7 +43,9 @@ jobs:
           python -m pytest -q -p no:warnings tests/unit/test_wait_for_challenge.py \
             tests/unit/test_untrusted_field_sinks.py tests/unit/test_run_config_clone_fields.py
           cd deploy/docker && python -m pytest -q -p no:warnings \
-            tests/test_md_challenge_wait.py tests/test_api_crawl_failures.py
+            tests/test_md_challenge_wait.py tests/test_crawl_challenge_wait.py \
+            tests/test_crawl_browser_defaults.py tests/test_crawler_configs_routing.py \
+            tests/test_api_crawl_failures.py
 
       - uses: docker/setup-buildx-action@v4
 
@@ -68,7 +72,8 @@ jobs:
           from crawl4ai.antibot_detector import is_self_solving_challenge
           assert CrawlerRunConfig(wait_for_challenge=5).wait_for_challenge == 5
           assert is_self_solving_challenge("<script src=\"/cdn-cgi/challenge-platform/h/g/orchestrate/x\">")
-          assert "challenge_wait_sec" in open("/app/api.py").read()
+          api = open("/app/api.py").read()
+          assert "_apply_challenge_wait" in api and "_load_browser_config" in api
           print(__version__, "ok")
           '
 
