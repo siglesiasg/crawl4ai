@@ -1,6 +1,6 @@
-name: 'custom image: 0.9.6 + wait_for_challenge'
+name: 'custom image: 0.9.7 + wait_for_challenge'
 
-# Official 0.9.6 image plus the wait_for_challenge fix (upstream PR #2752 on
+# Official 0.9.7 image plus the wait_for_challenge fix (upstream PR #2752 on
 # develop): /md, /crawl and /crawl/stream wait on the page for a Cloudflare JS
 # challenge to clear instead of returning it as blocked. Also, not in that PR:
 # /crawl and /crawl/stream run on config.yml's browser, without which those
@@ -10,7 +10,7 @@ name: 'custom image: 0.9.6 + wait_for_challenge'
 on:
   push:
     branches:
-      - 'custom/v0.9.6'
+      - 'custom/v0.9.7'
 
 permissions:
   contents: read
@@ -21,8 +21,8 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  BASE_IMAGE: docker.io/unclecode/crawl4ai:0.9.6@sha256:4603d7c4d69769673dfa1214fa9abbcac2a874d4d9af07d784782af528b65c68
-  IMAGE: ghcr.io/siglesiasg/crawl4ai:0.9.6-challenge2
+  BASE_IMAGE: docker.io/unclecode/crawl4ai:0.9.7@sha256:4164cb5aa9e5541c9ed1ddc68e76080c6faf1224e0f3594fca1aedaaacf7be8c
+  IMAGE: ghcr.io/siglesiasg/crawl4ai:0.9.7-challenge1
 
 jobs:
   build:
@@ -54,6 +54,21 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Check that the base image's files are the tag's
+        run: |
+          git fetch -q --depth 1 https://github.com/unclecode/crawl4ai.git refs/tags/v0.9.7
+          site=/usr/local/lib/python3.12/site-packages/crawl4ai
+          check() {
+            want=$(git show "FETCH_HEAD:$1" | sha256sum | cut -d' ' -f1)
+            have=$(docker run --rm --entrypoint sha256sum "$BASE_IMAGE" "$2" | cut -d' ' -f1)
+            [ "$want" = "$have" ] || { echo "$1 differs from the base image"; exit 1; }
+          }
+          for f in antibot_detector.py async_configs.py async_crawler_strategy.py; do
+            check "crawl4ai/$f" "$site/$f"
+          done
+          check deploy/docker/api.py /app/api.py
+          check deploy/docker/config.yml /app/config.yml
 
       - uses: docker/build-push-action@v7
         with:

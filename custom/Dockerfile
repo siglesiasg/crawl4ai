@@ -1,5 +1,5 @@
-# Official 0.9.6 image with only the files of the wait_for_challenge fix
-# replaced (they are identical to v0.9.6 in the base image, apart from it).
+# Official 0.9.7 image with only the files of the wait_for_challenge fix
+# replaced (they are identical to v0.9.7 in the base image, apart from it).
 ARG BASE_IMAGE
 FROM ${BASE_IMAGE}
 ARG SITE=/usr/local/lib/python3.12/site-packages/crawl4ai
