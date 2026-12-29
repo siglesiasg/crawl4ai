@@ -45,7 +45,7 @@ jobs:
           cd deploy/docker && python -m pytest -q -p no:warnings \
             tests/test_md_challenge_wait.py tests/test_crawl_challenge_wait.py \
             tests/test_crawl_browser_defaults.py tests/test_crawler_configs_routing.py \
-            tests/test_api_crawl_failures.py
+            tests/test_api_crawl_failures.py tests/test_security_stream_deadline.py
 
       - uses: docker/setup-buildx-action@v4
 

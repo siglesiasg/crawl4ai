@@ -676,8 +676,13 @@ def _load_browser_config(browser_config: Optional[dict], config: dict) -> Browse
 
     # {"type": "BrowserConfig", "params": {...}}, {"type": "dict", "value": {...}} or bare fields
     sent = body.get("params", body.get("value", {})) if "type" in body else body
-    params = dict(config["crawler"]["browser"].get("kwargs", {}))
-    if {"viewport_width", "viewport_height"} & sent.keys():
+    sent = set(sent) - ({"viewport"} if sent.get("viewport") is None else set())
+    if "viewport" in sent:
+        # The gate folds the viewport dict into the two sizes.
+        sent = (sent - {"viewport"}) | {"viewport_width", "viewport_height"}
+    server = config["crawler"].get("browser", {})
+    params = dict(server.get("kwargs", {}))
+    if {"viewport_width", "viewport_height"} & sent:
         params.pop("viewport", None)  # it would override the request's size
     # Read from the gated object, so the values are filtered and clamped.
     params.update(
@@ -685,9 +690,7 @@ def _load_browser_config(browser_config: Optional[dict], config: dict) -> Browse
         for key in sent
         if key in UNTRUSTED_FIELD_ALLOWLIST["BrowserConfig"]
     )
-    return BrowserConfig(
-        extra_args=config["crawler"]["browser"].get("extra_args", []), **params
-    )
+    return BrowserConfig(extra_args=server.get("extra_args", []), **params)
 
 
 def _load_crawler_configs(
